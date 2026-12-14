@@ -1,0 +1,75 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm,headheight=14pt]{geometry}
+\usepackage{graphicx,amsmath,booktabs,xcolor}
+\definecolor{ink}{HTML}{142F47}
+\definecolor{accent}{HTML}{007765}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\labpage}[1]{%
+  {\color{accent}\sffamily\small\bfseries AIR5058 \quad / \quad LAB 01 \hfill MUJOCO RACING}\par
+  \vspace{4pt}{\color{ink}\sffamily\LARGE\bfseries #1\par}\vspace{4pt}}
+\newcommand{\topic}[1]{\par\smallskip{\large\sffamily\bfseries\color{accent}#1\par}}
+\begin{document}
+\labpage{Tabular Q-learning on the Shanghai circuit}
+A car that holds 3.20 m/s throughout the Shanghai circuit leaves much of the straight-line speed range unused. Increasing the target everywhere creates a different problem. The car can reach a tight bend with too much speed to follow the centerline, especially when tire friction drops from 0.65 to 0.55. I trained a single table to choose a speed at each 50 ms control step while leaving steering to the supplied preview executor.
+
+\topic{One observation, fourteen states}
+The first four centerline samples lie 0.6, 1.3, 2.2 and 3.5 metres ahead. I subtract adjacent points to form three chords and use atan2 to measure their directions. The common coordinate scale cancels. I wrap each change of direction into the interval from minus pi to pi, take its magnitude and divide by the separation between chord midpoints. These separations are 0.8 and 1.1 metres. Taking absolute values lets left and right bends share training data.
+
+The turning index $K$ is the maximum of the two curvature estimates, 0.92 times the absolute normalized steering command and 1.10 times the absolute normalized yaw rate. The last two terms keep a turn visible to the learner when the road ahead has already straightened but the car is still rotating. $K$ is a proxy for turning intensity. Its dynamic terms have empirical scales.
+
+The thirteen bin edges are
+\[
+  0.10,\ 0.16,\ 0.20,\ 0.24,\ 0.28,\ 0.32,\ 0.36,\ 0.40,\ 0.45,\ 0.50,\ 0.55,\ 0.60,\ 0.70.
+\]
+Thirteen edges create fourteen intervals, with equality assigned to the upper interval. Each row has three actions, all at zero lateral offset, with target speeds of 2.95, 3.20 and 5.00 m/s. The table therefore contains 42 values. At evaluation, the policy reads one row and returns the action with the largest value. It has no memory or access to the surface label.
+
+\topic{Reward and update}
+For signed progress $d$ in metres, lateral error $e$, normalized steering change $u$ and selected speed $v$, the per-step reward before terminal bonuses is
+\[
+  r = 4d - 0.5|e| - 0.1|u| + v - 1.2\max(0, Kv^2 - 5).
+\]
+Finishing adds five points. Failure or timeout costs twenty. The demand penalty grows quadratically with commanded speed above the chosen threshold. This gives immediate feedback on a command even when the actuator rate limit delays its physical effect. The Q-learning target is the reward plus 0.25 times the largest next-row value. Terminal steps use only the reward.
+\[
+ Q(s,a)\gets Q(s,a)+\alpha\left[r+\gamma\max_{a'}Q(s',a')-Q(s,a)\right].
+\]
+\newpage
+\labpage{Performance across 100 starts}
+\topic{Training and selection}
+I initialized all entries to 6.0 to encourage sampling underexplored actions. With random seed 42, training alternated dry and low-grip episodes for six laps using reset seeds 42 through 47. The epsilon-greedy exploration probability declined linearly from 0.20 to 0.01. The learning rate declined from 0.35 to 0.08 over the same episodes. The short discount horizon emphasizes the immediate cost of excessive demands. Each transition updated only the selected entry.
+
+All six training laps finished. Dry times decreased from 38.41 to 37.41 seconds and low-grip times from 39.36 to 38.62 seconds. These times include exploration. I used seed 1000 to compare candidate designs and froze the final table after episode six. The fastest action won in rows 0 through 4, the middle action in rows 5 through 9, and the slowest in rows 10 through 13.
+
+\topic{Held-out evaluation}
+Each surface used the same 50 reset seeds from 2000 through 2049. The table stayed fixed. I computed straight speed and effective grip from the course telemetry for each lap, then averaged the fractions across laps.
+
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Surface & Finished & Mean time & Range (s) & Fast straights & Grip \\
+\midrule
+Dry & 50/50 & 37.39 s & 37.17--37.51 & 90.26\% & 45.64\% \\
+Low grip & 50/50 & 38.57 s & 38.35--38.93 & 86.95\% & 46.54\% \\
+\bottomrule
+\end{tabular*}
+\end{center}
+Both surfaces exceeded the 70\% target for straight samples at or above 4.25 m/s. Low grip added 1.18 seconds on average. Both mean grip fractions fell below the 50\% target for sharp corners. Effective grip measures useful inward force relative to capacity and discounts sliding. A higher fraction on low grip can coexist with slower laps because the available force is smaller.
+
+\topic{Failure analysis and limitations}
+An earlier four-speed design used only the two forward curvature estimates. On low grip it left the road at 12.19 seconds on seed 1000. A plausible cause is premature acceleration near a corner exit. Preview curvature can fall while the vehicle is still turning. The final design includes steering and yaw in the index and removes an intermediate fast command. Several settings changed together, so the comparison cannot isolate their individual effects.
+
+No held-out run failed. That result covers the sampled starting poses only. The policy merges states with different forward speeds and lateral errors, so it may respond poorly to a large disturbance. A useful next experiment would split each row by measured speed and test whether the additional states improve corner grip without sacrificing completion.
+
+\newpage
+\labpage{Speed and grip by track position}
+Both plots were generated with \texttt{performance\_plot.py} using seed 1000. Each compares the frozen Q-table with the fixed 3.20 m/s centerline baseline.
+
+\topic{Dry surface}
+\includegraphics[width=\linewidth]{performance-dry.png}
+\textbf{Figure 1.} On dry pavement the policy completed the lap in 37.46 s, saving 7.43 s against the 44.89 s baseline. The speed trace shows repeated acceleration toward 5 m/s on straights.
+\vfill
+\topic{Low-grip surface}
+\includegraphics[width=\linewidth]{performance-low-grip.png}
+\textbf{Figure 2.} On the lower-friction surface the same table finished in 38.59 s, saving 8.04 s against the 46.63 s baseline. The grip trace varies markedly across bends, even where the measured speed is close to the baseline.
+\end{document}
