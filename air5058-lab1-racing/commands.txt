@@ -1,0 +1,4 @@
+python q_policy.py --output submission.npz --seed 42 --episodes 6
+python performance_plot.py --checkpoint submission.npz --seed 1000 --output performance.png
+python visualize_lap.py --checkpoint submission.npz --surface dry --seed 1000 --hold 2
+python visualize_lap.py --checkpoint submission.npz --surface low-grip --seed 1000 --hold 2
