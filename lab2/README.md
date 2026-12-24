@@ -49,3 +49,9 @@ Each policy ran on four new randomized mounds. Each mean includes all four attem
 Both policies exposed red on all four mounds. The custom policy used fewer seconds on average but reached the 100-pick limit once. The small sample and independent layouts limit conclusions about reliability.
 
 [English report](results/report.pdf) · [LaTeX source](results/report.tex) · [Source archive with checkpoints](results/air5058-lab2-findingCube.zip)
+
+## Submission and demo
+
+[Lab2.zip](Lab2.zip) contains the three required files. If the course portal has separate fields, extract this outer archive and upload the source ZIP, report PDF and demo MP4 separately. Leave the source ZIP intact.
+
+The [recorded episode](results/demo.mp4) used the submitted custom weights and a new mound. The robot delivered the red cube in 22 picks with five collisions and one empty grasp. The viewer ran with `--speed 1`. The video preserves the original 528 seconds of wall time, including the simulation workload, for 311.9 seconds on the arm timer.
