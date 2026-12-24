@@ -1,0 +1,8 @@
+*.pt binary
+*.npz binary
+*.mp4 binary
+*.pdf binary
+*.png binary
+*.zip binary
+*.stl binary
+lab2/student/assets/** -text

@@ -1,0 +1,6 @@
+$env:OMP_NUM_THREADS="1"
+$env:MKL_NUM_THREADS="1"
+python train.py --policy baseline --envs 8 --steps 100 --seed 0 --visible-warmup 8 --out runs/baseline.pt
+python train.py --policy my_policy --envs 8 --steps 100 --seed 0 --visible-warmup 8 --out runs/policy.pt
+python validate.py --policy baseline --weights runs/baseline.pt --episodes 1 --speed 0 --exit-when-done
+python validate.py --policy my_policy --weights runs/policy.pt --episodes 1 --speed 1 --exit-when-done
