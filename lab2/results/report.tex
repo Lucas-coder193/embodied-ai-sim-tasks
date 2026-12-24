@@ -1,0 +1,85 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=21mm,headheight=14pt]{geometry}
+\usepackage{graphicx,amsmath,booktabs,xcolor}
+\definecolor{ink}{HTML}{172F49}
+\definecolor{accent}{HTML}{006D69}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\labpage}[1]{%
+  {\color{accent}\sffamily\small\bfseries AIR5058 \quad / \quad SIMULATION 02 \hfill UR5e \quad / \quad MUJOCO}\par
+  \vspace{4pt}{\color{ink}\sffamily\LARGE\bfseries #1\par}\vspace{4pt}}
+\newcommand{\topic}[1]{\par\smallskip{\large\sffamily\bfseries\color{accent}#1\par}}
+\begin{document}
+\labpage{Finding a hidden red cube}
+A UR5e must uncover a red cube buried under at least three layers of green cubes, grasp it and place it in a blue tray. The robot faces a limited search budget. There are 90 green cubes and only 24 green placement slots. Even a sequence of technically successful grasps can fail if the robot spends those slots removing cubes far from the target. This experiment compares two reward functions for the same candidate-based deep Q-network (DQN).
+
+\topic{What the network sees}
+Each decision uses the overhead RGB-D frame and robot state. The course vision pipeline extracts up to 72 candidate regions. Each region provides position, height, visible dimensions and a red indicator. The DQN also receives the proximity to red, relative overhead height, local density and four search features. These describe the top layer, local clearing priority, exposed red and obstructed red. The policy scores the current candidates again after every pick because row numbers can change.
+
+A shared linear layer with 32 ReLU units encodes each candidate. A masked maximum across candidates summarizes the mound. For each row the score network combines the row embedding, the mound summary, six joint angles, the gripper opening and the remaining slot fraction. A 64-unit ReLU layer and a scalar output estimate the action value. At evaluation the policy selects the highest-scoring valid candidate. The supplied grasp planner and executor perform the physical motion.
+
+\topic{Reward design}
+The baseline gives a discrete bonus for top-layer removal, favors clearing near a partially visible target and rewards delivery. My reward adds graded height and patch-size terms during search. For a successful green removal before red becomes visible, the progress term is
+\[
+ P_{\rm search}=2.4T+1.6L+0.6W-2.4.
+\]
+Here $T$ marks a candidate within 5 mm of the highest green surface. The height score $L$ decreases linearly from one at the peak to zero at 40 mm below it. The patch score $W$ is the smaller visible dimension divided by 30 mm, capped at one. This gives a near-top cube with a broad visible patch some credit even if it falls just outside the top-layer threshold.
+
+Once red is visible but obstructed, the progress term changes to
+\[
+ P_{\rm clear}=6C-1.8+3(F_{\rm after}-F_{\rm before}).
+\]
+$C$ is the course feature for proximity to red and local height. $F$ estimates the clearest pair of opposing finger passages from the RGB-D image. The change rewards a removal that creates working space. If the target is already exposed, moving another green cube costs three points instead.
+\newpage
+\labpage{Learning from pick outcomes}
+\topic{Costs and terminal rewards}
+Every active attempt costs $0.8+0.045t$ points for $t$ seconds of simulated motion. A successful green removal receives the progress term on the previous page. First visibility adds seven points and delivery adds 26. An unsuccessful episode ends with a penalty of 12. Inactive scenes return zero. These terms distinguish uncovering the target from completing the transfer.
+
+An attempt that neither removes a green cube nor delivers red costs an additional 1.5 points. Empty closure adds a penalty of two and a collision stop adds 2.5. A failed attempt on an obstructed red candidate costs another three. A collision stop is a specific controller outcome. The evaluation counter can also register incidental contacts during otherwise successful picks, so the reward does not capture every counted collision.
+
+\topic{Training protocol}
+Both networks started from random initialization with seed zero. Each run used eight parallel scenes, eight visible-target warm-up rounds and 92 hidden-target rounds. The warm-up supplied early examples of tray delivery. From round nine onward each new mound hid the target. The seed controls initialization and exploration. Each run draws fresh scenes independently, so the two policies did not see identical layouts.
+
+The replay buffer holds 8,192 transitions. Each active training round triggers eight updates with batches of up to 32 transitions. Additional pools oversample obstructed, exposed and red-target experiences. Exploration starts at one and falls to a floor of 0.10 according to $\max(0.10,1-N/240)$ for $N$ collected transitions. The course exploration routine increases sampling for rare visible-target states. Validation disables exploration.
+
+The online network minimizes the mean squared difference between its selected score and the one-step target
+\[
+ y=r+0.95\max_{a'\in\mathcal A(s')} Q_{\rm target}(s',a').
+\]
+The bootstrap term vanishes for terminal states and empty action sets. Adam uses a learning rate of 0.001. Gradient norms are clipped at ten and the target network is synchronized every 50 updates.
+
+\topic{What the training logs show}
+Both 100-round runs reached 800 updates. The baseline stored 770 valid transitions and the custom DQN stored 773. Counts differ because a scene that resets skips its next pick. In the hidden phase the baseline delivered five times in 16 completed episodes and the custom policy delivered six times in 14. The logs include 14 and 15 earlier warm-up completions respectively. Those easier starts are excluded from the hidden counts. Training includes exploration, so these frequencies cannot substitute for testing frozen weights.
+\newpage
+\labpage{Hidden-target evaluation}
+I evaluated each frozen checkpoint on four fresh hidden mounds without exploration. The table includes successful and failed episodes. Time measures simulated arm motion in seconds. The visibility column records the first pick after which red was observed. The viewer runs, including the separately recorded demo, are outside this comparison.
+
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+Run & Delivered & Picks & Time (s) & Collisions & Empty & Visibility \\
+\midrule
+Baseline 1 & Yes & 22 & 396.81 & 2 & 0 & 16 \\
+Baseline 2 & No  & 34 & 526.19 & 17 & 3 & 15 \\
+Baseline 3 & No  & 29 & 509.80 & 10 & 1 & 19 \\
+Baseline 4 & No  & 35 & 544.82 & 11 & 4 & 14 \\
+\textbf{Mean} & \textbf{25\%} & 30.00 & 494.41 & 10.00 & 2.00 & 16.00 \\
+\midrule
+Custom 1 & No & 100 & 442.06 & 12 & 1 & 17 \\
+Custom 2 & Yes & 30 & 519.11 & 11 & 3 & 20 \\
+Custom 3 & No & 37 & 489.55 & 5 & 1 & 14 \\
+Custom 4 & No & 26 & 439.46 & 2 & 0 & 16 \\
+\textbf{Mean} & \textbf{25\%} & 48.25 & 472.55 & 7.50 & 1.25 & 16.75 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\topic{What changed}
+Both policies found red in all four scenes but delivered it only once. The custom policy averaged 2.5 fewer collisions, 0.75 fewer empty grasps and 21.86 fewer seconds per episode. The mean number of attempts rose by 18.25, driven by the first custom episode. In the two successful episodes the baseline took 22 picks and the custom policy took 30. These small, independently drawn samples do not establish an improvement in delivery reliability.
+
+\topic{Failure analysis}
+In custom episode one, red appeared after pick 17. The final observation showed no free placement slots. The episode reached the 100-pick cap with a blocked final action. A rejected plan can consume a pick without a full arm trajectory. This explains how a very high pick count can coexist with only 442 seconds of arm motion. The final outcome alone cannot identify the cause of every preceding attempt.
+
+Custom episode four illustrates another limitation. The gripper recorded no empty closures and only two collisions. Yet all slots were used, and a further green selection ended the episode. Good individual grasps did not guarantee access to red. All three failed baseline episodes also ended with no available placement. An experiment worth testing would increase the cost of low-value green removals as the remaining slot count falls, and measure how many slots are left at first visibility. A larger validation sample would help distinguish a real effect from variation in mound layouts.
+\end{document}

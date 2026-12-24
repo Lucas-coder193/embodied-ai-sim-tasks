@@ -1,0 +1,5 @@
+policy,episode,delivered,picks,seconds,collisions,empty,first_visible,free_places,last_outcome
+my_policy,1,0,100,442.06,12,1,17,0,blocked
+my_policy,2,1,30,519.11,11,3,20,0,delivered
+my_policy,3,0,37,489.55,5,1,14,0,no_free_place
+my_policy,4,0,26,439.46,2,0,16,0,no_free_place

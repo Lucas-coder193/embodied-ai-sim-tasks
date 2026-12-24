@@ -21,3 +21,31 @@ Run the commands in [commands.txt](student/commands.txt) in that same session. T
 ## Experiment
 
 Both policies use the course DQN, candidate mask and public executor. The custom reward scores accessible top-layer patches, the change in paired finger clearance around visible red, and the cost of time and unsuccessful grasps. The official scene generator randomizes layouts independently of the training seed.
+
+## Reproduce the comparison
+
+With the course environment active, run these commands in PowerShell from `lab2/student`. They evaluate four new, independent hidden starts per policy. The CSV files use a first-visible pick of zero when red was never observed.
+
+```powershell
+$env:OMP_NUM_THREADS="1"
+$env:MKL_NUM_THREADS="1"
+python ../evaluate.py baseline --episodes 4 --out ../baseline-new.csv
+python ../evaluate.py my_policy --episodes 4 --out ../policy-new.csv
+```
+
+The reset seed changes on each run. The training seed fixes initialization and exploration only. Retraining writes new weights and can give different results. To replay the submitted policies, run just the CPU settings and the last two lines of `student/commands.txt`. The baseline viewer runs without a speed cap. The custom viewer uses `--speed 1` for the demo.
+
+[Baseline log](results/training-baseline.txt) · [Custom log](results/training-policy.txt) · [Baseline data](results/baseline.csv) · [Custom data](results/policy.csv)
+
+## Frozen-policy results
+
+Each policy ran on four new randomized mounds. Each mean includes all four attempts at the task.
+
+| Policy | Delivered | Picks | Simulated time | Collisions | Empty grasps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 1/4 | 30.00 | 494.41 s | 10.00 | 2.00 |
+| Custom | 1/4 | 48.25 | 472.55 s | 7.50 | 1.25 |
+
+Both policies exposed red on all four mounds. The custom policy used fewer seconds on average but reached the 100-pick limit once. The small sample and independent layouts limit conclusions about reliability.
+
+[English report](results/report.pdf) · [LaTeX source](results/report.tex) · [Source archive with checkpoints](results/air5058-lab2-findingCube.zip)
